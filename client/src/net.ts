@@ -31,7 +31,11 @@ export function clearToken(): void {
   tt.removeStorageSync("token");
 }
 
-export function request<T = unknown>(path: string, body?: unknown): Promise<T> {
+export function request<T = unknown>(
+  path: string,
+  body?: unknown,
+  method: "GET" | "POST" = "POST",
+): Promise<T> {
   const token = getToken();
   const header: Record<string, string> = { "content-type": "application/json" };
   if (token !== "") {
@@ -40,8 +44,8 @@ export function request<T = unknown>(path: string, body?: unknown): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     tt.request({
       url: API_BASE + path,
-      method: "POST",
-      data: body,
+      method,
+      data: method === "GET" ? undefined : body,
       header,
       timeout: 10000,
       success: (res) => {

@@ -1,7 +1,7 @@
 // 入口：初始化界面，按顺序决定第一页（适龄提示 → 新手引导 → 登录）。
-import { ensureLogin, TtLoginError } from "./auth";
+import { ensureLogin, TtLoginError, withAuthRetry } from "./auth";
 import { setConsentGranted } from "./location";
-import { ApiError, NetError } from "./net";
+import { ApiError, NetError, request } from "./net";
 import {
   clearScreen,
   drawButton,
@@ -19,6 +19,7 @@ import { AgeScene } from "./scenes/age";
 import { ConsentScene } from "./scenes/consent";
 import { MapScene } from "./scenes/map";
 import { OnboardingScene } from "./scenes/onboarding";
+import { RunScene, type RunView } from "./scenes/run";
 
 // 登录进行中 / 登录失败：无独立页面，由入口直接渲染。
 class LoginScreen implements Scene {
@@ -57,6 +58,10 @@ class LoginScreen implements Scene {
 
 const loginScreen = new LoginScreen();
 
+interface CurrentResponse {
+  run: RunView | null;
+}
+
 // 登录 → 同意 → 就绪：登录返回 consented=true 时跳过定位说明。
 async function startAppFlow(): Promise<void> {
   loginScreen.setLoading();
@@ -65,13 +70,29 @@ async function startAppFlow(): Promise<void> {
     const { consented } = await ensureLogin();
     setConsentGranted(consented);
     if (consented) {
-      showScene(new MapScene());
+      await enterApp();
     } else {
       showScene(new ConsentScene());
     }
   } catch (error) {
     loginScreen.setError(loginErrorMessage(error));
     showScene(loginScreen);
+  }
+}
+
+// 登录并已同意后：有进行中的一局就恢复，否则进地图页。
+async function enterApp(): Promise<void> {
+  try {
+    const data = await withAuthRetry(() =>
+      request<CurrentResponse>("/v1/runs/current", undefined, "GET"),
+    );
+    if (data.run !== null) {
+      showScene(new RunScene(data.run, [], () => showScene(new MapScene())));
+    } else {
+      showScene(new MapScene());
+    }
+  } catch {
+    showScene(new MapScene());
   }
 }
 
@@ -86,7 +107,9 @@ initUI();
 
 tt.onShow(() => {
   const scene = getCurrentScene();
-  if (scene instanceof MapScene) {
+  if (scene instanceof RunScene) {
+    void scene.refreshFromServer();
+  } else if (scene instanceof MapScene) {
     scene.refresh();
   }
 });
