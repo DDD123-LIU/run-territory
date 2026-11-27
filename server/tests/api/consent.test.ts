@@ -36,12 +36,13 @@ function createTestApp() {
         return { openid: OPENID };
       },
     },
+    now: () => Date.now(),
   });
 
   // 测试专用路由：同时挂鉴权与同意检查
   app.post(
     "/test/needs-consent",
-    { preHandler: [requireAuth({ db }), requireConsent({ db })] },
+    { preHandler: [requireAuth({ db, now: () => Date.now() }), requireConsent({ db })] },
     async () => ({ ok: true }),
   );
 

@@ -43,7 +43,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AppDeps): void {
       throw new AppError("unauthorized");
     }
 
-    const now = Date.now();
+    const now = deps.now();
 
     const playerId = tx(deps.db, () => {
       const existing = deps.db
@@ -98,7 +98,7 @@ function readLoginCode(body: unknown): string {
  * 鉴权 preHandler：校验 Authorization: Bearer <token>，
  * 通过后把 playerId 挂到 request 上。
  */
-export function requireAuth(deps: Pick<AppDeps, "db">) {
+export function requireAuth(deps: Pick<AppDeps, "db" | "now">) {
   return async function requireAuthHandler(
     request: FastifyRequest,
   ): Promise<void> {
@@ -112,7 +112,7 @@ export function requireAuth(deps: Pick<AppDeps, "db">) {
       throw new AppError("unauthorized");
     }
 
-    const row = lookupSession(deps.db, token);
+    const row = lookupSession(deps.db, deps.now(), token);
 
     if (row === undefined) {
       throw new AppError("unauthorized");
@@ -128,6 +128,7 @@ export function requireAuth(deps: Pick<AppDeps, "db">) {
 
 function lookupSession(
   db: DatabaseSync,
+  now: number,
   token: string,
 ): { playerId: number; deletedAt: number | null } | undefined {
   return db
@@ -137,7 +138,7 @@ function lookupSession(
          JOIN players p ON p.id = s.player_id
         WHERE s.token_hash = ? AND s.expires_at > ?`,
     )
-    .get(hashToken(token), Date.now()) as
+    .get(hashToken(token), now) as
     | { playerId: number; deletedAt: number | null }
     | undefined;
 }

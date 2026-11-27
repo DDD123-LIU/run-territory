@@ -32,6 +32,7 @@ describe("GET /health", () => {
           throw new Error("健康检查不应调用抖音登录");
         },
       },
+      now: () => Date.now(),
     });
 
     const res = await app.inject({ method: "GET", url: "/health" });

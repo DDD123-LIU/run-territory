@@ -7,6 +7,7 @@ import type { DouyinClient } from "../douyin.js";
 import { createLogger, redact } from "../log.js";
 import { registerAuthRoutes } from "./auth.js";
 import { registerConsentRoutes } from "./consent.js";
+import { registerRunRoutes } from "./runs.js";
 
 /** 对外错误代码 */
 export type ErrorCode =
@@ -46,6 +47,8 @@ export interface AppDeps {
   rules: RulesConfig;
   env: EnvConfig;
   douyin: DouyinClient;
+  /** 服务端当前时间（毫秒）；测试注入可控假时钟 */
+  now: () => number;
 }
 
 /** 请求体上限 16 KB */
@@ -92,6 +95,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   registerAuthRoutes(app, deps);
   registerConsentRoutes(app, deps);
+  registerRunRoutes(app, deps);
 
   return app;
 }

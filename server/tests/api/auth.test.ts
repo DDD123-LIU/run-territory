@@ -39,6 +39,7 @@ function createTestApp(options: { openid?: string; loginFails?: boolean } = {}) 
         return { openid: options.openid ?? OPENID };
       },
     },
+    now: () => Date.now(),
   });
 
   return { app, db };

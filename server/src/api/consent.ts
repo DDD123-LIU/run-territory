@@ -43,7 +43,7 @@ export function registerConsentRoutes(app: FastifyInstance, deps: AppDeps): void
       .prepare(
         "INSERT OR IGNORE INTO consents (player_id, version, agreed_at) VALUES (?, ?, ?)",
       )
-      .run(playerId, CONSENT_VERSION, Date.now());
+      .run(playerId, CONSENT_VERSION, deps.now());
 
     return { ok: true };
   });
