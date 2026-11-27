@@ -15,7 +15,7 @@ import {
   type Rect,
   type Scene,
 } from "../ui";
-import { HomeScene } from "./home";
+import { MapScene } from "./map";
 import { PrivacyScene } from "./privacy";
 import { RulesOnlyScene } from "./rules-only";
 
@@ -62,7 +62,7 @@ export class ConsentScene implements Scene {
     try {
       await withAuthRetry(() => request("/v1/consent", { version: PRIVACY_VERSION }));
       setConsentGranted(true);
-      showScene(new HomeScene());
+      showScene(new MapScene());
     } catch (error) {
       this.errorMessage = error instanceof Error ? error.message : "操作失败";
       this.busy = false;

@@ -7,6 +7,7 @@ import type { DouyinClient } from "../douyin.js";
 import { createLogger, redact } from "../log.js";
 import { registerAuthRoutes } from "./auth.js";
 import { registerConsentRoutes } from "./consent.js";
+import { registerMapRoutes } from "./map.js";
 import { registerRunRoutes } from "./runs.js";
 
 /** 对外错误代码 */
@@ -95,6 +96,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   registerAuthRoutes(app, deps);
   registerConsentRoutes(app, deps);
+  registerMapRoutes(app, deps);
   registerRunRoutes(app, deps);
 
   return app;

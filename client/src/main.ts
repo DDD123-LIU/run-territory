@@ -17,7 +17,7 @@ import {
 } from "./ui";
 import { AgeScene } from "./scenes/age";
 import { ConsentScene } from "./scenes/consent";
-import { HomeScene } from "./scenes/home";
+import { MapScene } from "./scenes/map";
 import { OnboardingScene } from "./scenes/onboarding";
 
 // 登录进行中 / 登录失败：无独立页面，由入口直接渲染。
@@ -65,7 +65,7 @@ async function startAppFlow(): Promise<void> {
     const { consented } = await ensureLogin();
     setConsentGranted(consented);
     if (consented) {
-      showScene(new HomeScene());
+      showScene(new MapScene());
     } else {
       showScene(new ConsentScene());
     }
@@ -86,8 +86,8 @@ initUI();
 
 tt.onShow(() => {
   const scene = getCurrentScene();
-  if (scene instanceof HomeScene) {
-    scene.render();
+  if (scene instanceof MapScene) {
+    scene.refresh();
   }
 });
 
