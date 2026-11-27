@@ -10,7 +10,8 @@
     "build": "tsc",
     "test": "vitest run",
     "dev": "tsx watch src/index.ts",
-    "seed:demo": "tsx scripts/seed-demo.ts"
+    "seed:demo": "tsx scripts/seed-demo.ts",
+    "load-test": "tsx scripts/load-test.ts"
   },
   "dependencies": {
     "fastify": "^5.12.8",

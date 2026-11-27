@@ -52,14 +52,24 @@ export interface AppDeps {
   douyin: DouyinClient;
   /** 服务端当前时间（毫秒）；测试注入可控假时钟 */
   now: () => number;
+  /** 测试专用：把日志写到内存流；缺省时行为与现在完全相同 */
+  logStream?: { write(line: string): void };
 }
 
 /** 请求体上限 16 KB */
 const BODY_LIMIT_BYTES = 16 * 1024;
 
 export function buildApp(deps: AppDeps): FastifyInstance {
+  const logger = createLogger();
+
+  // 测试专用：把日志写到注入的内存流；配置仍来自 createLogger()，去敏不变
+  if (deps.logStream !== undefined) {
+    (logger as { stream?: { write(line: string): void } }).stream =
+      deps.logStream;
+  }
+
   const app = Fastify({
-    logger: createLogger(),
+    logger,
     bodyLimit: BODY_LIMIT_BYTES,
   });
 
