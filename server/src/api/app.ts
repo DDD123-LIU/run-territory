@@ -5,6 +5,8 @@ import Fastify, { type FastifyError, type FastifyInstance } from "fastify";
 import type { EnvConfig, RulesConfig } from "../config.js";
 import type { DouyinClient } from "../douyin.js";
 import { createLogger, redact } from "../log.js";
+import { registerAccountRoutes } from "./account.js";
+import { registerAdminRoutes } from "./admin.js";
 import { registerAuthRoutes } from "./auth.js";
 import { registerConsentRoutes } from "./consent.js";
 import { registerMapRoutes } from "./map.js";
@@ -98,6 +100,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   registerConsentRoutes(app, deps);
   registerMapRoutes(app, deps);
   registerRunRoutes(app, deps);
+  registerAdminRoutes(app, deps);
+  registerAccountRoutes(app, deps);
 
   return app;
 }

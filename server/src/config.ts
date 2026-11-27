@@ -42,6 +42,7 @@ export const RULES_NUMBER_KEYS: readonly (keyof RulesConfig)[] = [
 export interface EnvConfig {
   port: number;
   dbPath: string;
+  backupDir: string;
   douyinAppid: string;
   douyinSecret: string;
   adminToken: string;
@@ -107,6 +108,7 @@ export function loadEnv(): EnvConfig {
   }
 
   const dbPath = process.env.DB_PATH?.trim() || "./data/app.db";
+  const backupDir = process.env.BACKUP_DIR?.trim() || "./data/backups";
 
   const required = (name: string): string => {
     const value = process.env[name]?.trim();
@@ -119,6 +121,7 @@ export function loadEnv(): EnvConfig {
   return {
     port,
     dbPath,
+    backupDir,
     douyinAppid: required("DOUYIN_APPID"),
     douyinSecret: required("DOUYIN_SECRET"),
     adminToken: required("ADMIN_TOKEN"),
