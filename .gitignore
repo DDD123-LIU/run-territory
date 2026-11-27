@@ -1,0 +1,17 @@
+# 任务卡属于私有策划内容，只在本地给 Trae 读，不进公开仓库
+tasks/
+
+# 密钥与环境变量
+.env
+.env.*
+!.env.example
+
+# 服务端私有配置（防作弊阈值等），仓库里只放 *.example 模板
+config/*.local.*
+config/secrets*
+
+# 依赖与构建产物
+node_modules/
+dist/
+build/
+.DS_Store
