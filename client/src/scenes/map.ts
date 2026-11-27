@@ -17,9 +17,8 @@ import {
   type Rect,
   type Scene,
 } from "../ui";
-import { OnboardingScene } from "./onboarding";
-import { PrivacyScene } from "./privacy";
 import { RunScene, type RunView } from "./run";
+import { SettingsScene } from "./settings";
 
 const MAP_RADIUS_METERS = 1000;
 const TOP_HEIGHT = 80;
@@ -44,17 +43,11 @@ export class MapScene implements Scene {
   private error = "";
   private reading: LocationReading | null = null;
   private cells: MapCell[] = [];
-  private menuOpen = false;
-  private testStatus = "";
   private busy = false;
 
   private refreshBtn: Rect = { x: 0, y: 0, w: 0, h: 0 };
-  private moreBtn: Rect = { x: 0, y: 0, w: 0, h: 0 };
+  private settingsBtn: Rect = { x: 0, y: 0, w: 0, h: 0 };
   private retryBtn: Rect = { x: 0, y: 0, w: 0, h: 0 };
-  private guideBtn: Rect = { x: 0, y: 0, w: 0, h: 0 };
-  private privacyBtn: Rect = { x: 0, y: 0, w: 0, h: 0 };
-  private testBtn: Rect = { x: 0, y: 0, w: 0, h: 0 };
-  private backBtn: Rect = { x: 0, y: 0, w: 0, h: 0 };
   private startBtn: Rect = { x: 0, y: 0, w: 0, h: 0 };
   private safetyStartBtn: Rect = { x: 0, y: 0, w: 0, h: 0 };
   private safetyCancelBtn: Rect = { x: 0, y: 0, w: 0, h: 0 };
@@ -68,20 +61,13 @@ export class MapScene implements Scene {
 
   /** tt.onShow 时自动刷新：重新定位并重新请求 */
   refresh(): void {
-    if (!this.menuOpen) {
-      void this.load();
-    }
+    void this.load();
   }
 
   render(): void {
     clearScreen();
     const w = getWidth();
     const h = getHeight();
-
-    if (this.menuOpen) {
-      this.renderMenu(w, h);
-      return;
-    }
 
     const mapHeight = h - TOP_HEIGHT - BOTTOM_HEIGHT;
     const scale = (Math.min(w, mapHeight) / 2) / MAP_RADIUS_METERS;
@@ -108,7 +94,7 @@ export class MapScene implements Scene {
     this.renderStatus(w);
 
     this.refreshBtn = drawButton(w / 2 - 120, h - 128, 110, 48, "刷新", true);
-    this.moreBtn = drawButton(w / 2 + 10, h - 128, 110, 48, "更多", false);
+    this.settingsBtn = drawButton(w / 2 + 10, h - 128, 110, 48, "设置", false);
     if (this.startBusy) {
       this.startBtn = drawDisabledButton(20, h - 196, w - 40, 56, "开始圈地");
     } else {
@@ -138,20 +124,6 @@ export class MapScene implements Scene {
 
     if (this.startBusy) return;
 
-    if (this.menuOpen) {
-      if (pointInRect(x, y, this.guideBtn)) {
-        showScene(new OnboardingScene(() => showScene(new MapScene())));
-      } else if (pointInRect(x, y, this.privacyBtn)) {
-        showScene(new PrivacyScene(() => showScene(new MapScene())));
-      } else if (pointInRect(x, y, this.testBtn)) {
-        void this.testLocation();
-      } else if (pointInRect(x, y, this.backBtn)) {
-        this.menuOpen = false;
-        this.render();
-      }
-      return;
-    }
-
     if (this.error !== "" && pointInRect(x, y, this.retryBtn)) {
       void this.load();
     } else if (pointInRect(x, y, this.startBtn)) {
@@ -159,10 +131,8 @@ export class MapScene implements Scene {
       this.render();
     } else if (pointInRect(x, y, this.refreshBtn)) {
       void this.load();
-    } else if (pointInRect(x, y, this.moreBtn)) {
-      this.menuOpen = true;
-      this.testStatus = "";
-      this.render();
+    } else if (pointInRect(x, y, this.settingsBtn)) {
+      showScene(new SettingsScene(() => showScene(new MapScene())));
     }
   }
 
@@ -173,20 +143,6 @@ export class MapScene implements Scene {
     } else {
       drawText(`定位精度约 ${Math.round(this.reading.accuracy)} 米`, w / 2, 44, 13, "#999999");
     }
-  }
-
-  private renderMenu(w: number, h: number): void {
-    drawText("更多", w / 2, 90, 22, "#333333");
-
-    this.guideBtn = drawButton(w / 2 - 110, 170, 220, 46, "重看引导", false);
-    this.privacyBtn = drawButton(w / 2 - 110, 230, 220, 46, "隐私政策", false);
-    this.testBtn = drawButton(w / 2 - 110, 290, 220, 46, "测试定位", false);
-    this.backBtn = drawButton(w / 2 - 110, 350, 220, 46, "返回", true);
-
-    if (this.testStatus !== "") {
-      drawText(this.testStatus, w / 2, 430, 14, "#333333");
-    }
-    drawText("出门打点请注意交通安全，不要边走边看手机", w / 2, h - 40, 12, "#999999");
   }
 
   private async load(): Promise<void> {
@@ -210,26 +166,6 @@ export class MapScene implements Scene {
     }
 
     this.loading = false;
-    this.busy = false;
-    this.render();
-  }
-
-  private async testLocation(): Promise<void> {
-    this.busy = true;
-    this.testStatus = "正在定位…";
-    this.render();
-    const start = Date.now();
-    try {
-      const reading = await readLocationOnce();
-      const elapsed = Date.now() - start;
-      const speedText =
-        Number.isFinite(reading.speed) && reading.speed >= 0
-          ? `${Math.round(reading.speed * 10) / 10} 米/秒`
-          : "未知";
-      this.testStatus = `精度 ${Math.round(reading.accuracy)} 米，速度 ${speedText}，耗时 ${elapsed} 毫秒`;
-    } catch (error) {
-      this.testStatus = error instanceof Error ? error.message : "定位失败，请走到开阔处再试";
-    }
     this.busy = false;
     this.render();
   }

@@ -72,6 +72,8 @@ export class RunScene implements Scene {
   private busy = false;
   private confirmOpen = false;
   private timerId: number | null = null;
+  private retryingAfterTimeout = false;
+  private timeoutRetryId: number | null = null;
 
   private pointBtn: Rect = { x: 0, y: 0, w: 0, h: 0 };
   private finishBtn: Rect = { x: 0, y: 0, w: 0, h: 0 };
@@ -140,8 +142,10 @@ export class RunScene implements Scene {
 
     drawText(this.infoLine(), w / 2, 44, 16, "#333333");
 
-    const prompt = this.rejectMessage !== "" ? this.rejectMessage : this.promptLine();
-    const promptColor = this.rejectMessage !== "" ? "#e64340" : "#333333";
+    const prompt = this.retryingAfterTimeout
+      ? "网络不太好，稍后自动重试"
+      : this.rejectMessage !== "" ? this.rejectMessage : this.promptLine();
+    const promptColor = this.retryingAfterTimeout || this.rejectMessage !== "" ? "#e64340" : "#333333";
     drawText(prompt, w / 2, h - 150, 17, promptColor);
 
     if (this.busy) {
@@ -187,6 +191,10 @@ export class RunScene implements Scene {
       clearInterval(this.timerId);
       this.timerId = null;
     }
+    if (this.timeoutRetryId !== null) {
+      clearTimeout(this.timeoutRetryId);
+      this.timeoutRetryId = null;
+    }
   }
 
   private tick(): void {
@@ -221,8 +229,12 @@ export class RunScene implements Scene {
       this.render();
     } catch {
       this.busy = false;
-      this.startTimer();
+      this.retryingAfterTimeout = true;
       this.render();
+      this.timeoutRetryId = setTimeout(() => {
+        this.timeoutRetryId = null;
+        void this.onTimeout();
+      }, 10000) as unknown as number;
     }
   }
 
@@ -230,6 +242,7 @@ export class RunScene implements Scene {
     this.run = run;
     this.points = run.points ?? [];
     this.remainingSec = run.remainingSec;
+    this.retryingAfterTimeout = false;
   }
 
   private clearMemory(): void {

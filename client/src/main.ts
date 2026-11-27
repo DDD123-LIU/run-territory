@@ -63,7 +63,7 @@ interface CurrentResponse {
 }
 
 // 登录 → 同意 → 就绪：登录返回 consented=true 时跳过定位说明。
-async function startAppFlow(): Promise<void> {
+export async function startAppFlow(): Promise<void> {
   loginScreen.setLoading();
   showScene(loginScreen);
   try {

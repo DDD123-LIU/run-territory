@@ -2,6 +2,7 @@
 import { cellToBoundary, cellToLatLng } from "h3-js";
 import { TIMEOUT_COPY, TOO_SMALL_COPY, VOID_COPY } from "../copy";
 import { projectMeters } from "../render/hexmap";
+import { shareResult } from "../render/share";
 import {
   clearScreen,
   drawButton,
@@ -38,6 +39,7 @@ const OUTCOME_COLOR: Record<Exclude<Outcome, "skipped_today">, string> = {
 /** 结算页：标题、三个数字、格子逐个点亮、回地图。 */
 export class ResultScene implements Scene {
   private backBtn: Rect = { x: 0, y: 0, w: 0, h: 0 };
+  private shareBtn: Rect = { x: 0, y: 0, w: 0, h: 0 };
   private revealCount = 0;
   private revealTimer: number | null = null;
   private readonly drawable: { id: string; outcome: Exclude<Outcome, "skipped_today"> }[];
@@ -87,13 +89,16 @@ export class ResultScene implements Scene {
       cursorY += 28;
     }
 
-    this.drawCells(w, cursorY + 16, h - 150);
+    this.drawCells(w, cursorY + 16, h - 190);
 
+    this.shareBtn = drawButton(w / 2 - 100, h - 178, 200, 48, "分享战果", false);
     this.backBtn = drawButton(w / 2 - 100, h - 120, 200, 48, "回地图", true);
   }
 
   onTap(x: number, y: number): void {
-    if (pointInRect(x, y, this.backBtn)) {
+    if (pointInRect(x, y, this.shareBtn)) {
+      void shareResult(this.result);
+    } else if (pointInRect(x, y, this.backBtn)) {
       this.stopReveal();
       this.onBack();
     }

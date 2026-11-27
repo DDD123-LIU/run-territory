@@ -39,12 +39,19 @@ interface DouyinGetLocationResult {
   speed: number;
 }
 
+interface DouyinCanvas {
+  width: number;
+  height: number;
+  getContext(contextId: "2d"): CanvasRenderingContext2D;
+  toTempFilePath(options: {
+    success?: (res: { tempFilePath: string }) => void;
+    fail?: (err: { errMsg: string }) => void;
+    complete?: () => void;
+  }): void;
+}
+
 declare const tt: {
-  createCanvas(): {
-    width: number;
-    height: number;
-    getContext(contextId: "2d"): CanvasRenderingContext2D;
-  };
+  createCanvas(): DouyinCanvas;
   getSystemInfoSync(): DouyinSystemInfo;
   onTouchStart(callback: (event: DouyinTouchEvent) => void): void;
   onTouchMove(callback: (event: DouyinTouchEvent) => void): void;
@@ -66,4 +73,11 @@ declare const tt: {
   removeStorageSync(key: string): void;
   onShow(callback: () => void): void;
   showToast(options: { title: string; icon?: string; duration?: number }): void;
+  shareAppMessage(options: {
+    title?: string;
+    imageUrl?: string;
+    success?: () => void;
+    fail?: (err: { errMsg: string }) => void;
+    complete?: () => void;
+  }): void;
 };
