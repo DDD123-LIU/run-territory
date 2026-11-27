@@ -1,0 +1,97 @@
+import type { DatabaseSync } from "node:sqlite";
+
+import Fastify, { type FastifyError, type FastifyInstance } from "fastify";
+
+import type { EnvConfig, RulesConfig } from "../config.js";
+import type { DouyinClient } from "../douyin.js";
+import { createLogger, redact } from "../log.js";
+import { registerAuthRoutes } from "./auth.js";
+import { registerConsentRoutes } from "./consent.js";
+
+/** 对外错误代码 */
+export type ErrorCode =
+  | "invalid_input"
+  | "unauthorized"
+  | "consent_required"
+  | "account_deleted"
+  | "run_active"
+  | "no_active_run"
+  | "server_error";
+
+/** 错误代码 → HTTP 状态与给玩家看的中文 */
+const ERRORS: Record<ErrorCode, { status: number; message: string }> = {
+  invalid_input: { status: 400, message: "请求参数有误" },
+  unauthorized: { status: 401, message: "请重新登录" },
+  consent_required: { status: 403, message: "需要先同意位置信息使用说明" },
+  account_deleted: { status: 403, message: "账号已注销" },
+  run_active: { status: 409, message: "已有进行中的一局" },
+  no_active_run: { status: 404, message: "没有进行中的一局" },
+  server_error: { status: 500, message: "服务暂时不可用，请稍后再试" },
+};
+
+/** 业务错误：路由里 throw new AppError("unauthorized") 即返回统一格式 */
+export class AppError extends Error {
+  readonly code: ErrorCode;
+
+  constructor(code: ErrorCode) {
+    super(ERRORS[code].message);
+    this.name = "AppError";
+    this.code = code;
+  }
+}
+
+/** 依赖全部从参数注入，便于测试 */
+export interface AppDeps {
+  db: DatabaseSync;
+  rules: RulesConfig;
+  env: EnvConfig;
+  douyin: DouyinClient;
+}
+
+/** 请求体上限 16 KB */
+const BODY_LIMIT_BYTES = 16 * 1024;
+
+export function buildApp(deps: AppDeps): FastifyInstance {
+  const app = Fastify({
+    logger: createLogger(),
+    bodyLimit: BODY_LIMIT_BYTES,
+  });
+
+  app.setErrorHandler<FastifyError>((error, request, reply) => {
+    if (error instanceof AppError) {
+      const mapped = ERRORS[error.code];
+      return reply
+        .code(mapped.status)
+        .send({ error: { code: error.code, message: mapped.message } });
+    }
+
+    // 客户端侧错误（非法 JSON、请求体超过上限 413、内容类型不对 415 等）
+    // 统一按参数错误返回，且不写 error 级日志
+    if (
+      error.statusCode !== undefined &&
+      error.statusCode >= 400 &&
+      error.statusCode < 500
+    ) {
+      return reply.code(400).send({
+        error: { code: "invalid_input", message: ERRORS.invalid_input.message },
+      });
+    }
+
+    // 未预期错误：只记错误名与消息（经 redact 再落日志），不向客户端暴露堆栈
+    request.log.error(
+      redact({ name: error.name, message: error.message }),
+      "未预期错误",
+    );
+
+    return reply.code(500).send({
+      error: { code: "server_error", message: ERRORS.server_error.message },
+    });
+  });
+
+  app.get("/health", async () => ({ ok: true }));
+
+  registerAuthRoutes(app, deps);
+  registerConsentRoutes(app, deps);
+
+  return app;
+}

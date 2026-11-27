@@ -1,0 +1,16 @@
+{
+  "maxAccuracyMeters": 25,
+  "maxInstantSpeedMps": 4,
+  "minSegmentMeters": 40,
+  "maxSegmentMeters": 450,
+  "maxSegmentSpeedKmh": 14,
+  "closeLoopMeters": 70,
+  "minPoints": 3,
+  "maxPoints": 12,
+  "runTimeoutMinutes": 60,
+  "maxCellsPerRun": 40,
+  "decayDays": 7,
+  "maxDefense": 3,
+  "mapRadiusMeters": 1000,
+  "pointRetentionDays": 23
+}

@@ -1,0 +1,17 @@
+{
+  "_说明": "复制为 rules.local.json 并填入真实数值；本文件只是模板",
+  "maxAccuracyMeters": 0,
+  "maxInstantSpeedMps": 0,
+  "minSegmentMeters": 0,
+  "maxSegmentMeters": 0,
+  "maxSegmentSpeedKmh": 0,
+  "closeLoopMeters": 0,
+  "minPoints": 0,
+  "maxPoints": 0,
+  "runTimeoutMinutes": 0,
+  "maxCellsPerRun": 0,
+  "decayDays": 0,
+  "maxDefense": 0,
+  "mapRadiusMeters": 0,
+  "pointRetentionDays": 0
+}

@@ -15,3 +15,8 @@ node_modules/
 dist/
 build/
 .DS_Store
+
+# 子工程本地私有文件与产物
+server/config/*.local.*
+server/data/
+client/dist/
