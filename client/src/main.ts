@@ -1,46 +1,101 @@
-import { cellToBoundary, latLngToCell } from "h3-js";
+// 入口：初始化界面，按顺序决定第一页（适龄提示 → 新手引导 → 登录）。
+import { ensureLogin, TtLoginError } from "./auth";
+import { setConsentGranted } from "./location";
+import { ApiError, NetError } from "./net";
+import {
+  clearScreen,
+  drawButton,
+  drawText,
+  getCurrentScene,
+  getHeight,
+  getWidth,
+  initUI,
+  pointInRect,
+  showScene,
+  type Rect,
+  type Scene,
+} from "./ui";
+import { AgeScene } from "./scenes/age";
+import { ConsentScene } from "./scenes/consent";
+import { HomeScene } from "./scenes/home";
+import { OnboardingScene } from "./scenes/onboarding";
 
-const CELL_SIZE = 200;
+// 登录进行中 / 登录失败：无独立页面，由入口直接渲染。
+class LoginScreen implements Scene {
+  private loading = true;
+  private message = "";
+  private retryBtn: Rect = { x: 0, y: 0, w: 0, h: 0 };
 
-const canvas = tt.createCanvas();
-const ctx = canvas.getContext("2d");
+  setLoading(): void {
+    this.loading = true;
+    this.message = "";
+  }
 
-const cell = latLngToCell(39.9, 116.4, 10);
-const boundary = cellToBoundary(cell);
+  setError(message: string): void {
+    this.loading = false;
+    this.message = message;
+  }
 
-const lats = boundary.map((point) => point[0]);
-const lngs = boundary.map((point) => point[1]);
-const minLat = Math.min(...lats);
-const maxLat = Math.max(...lats);
-const minLng = Math.min(...lngs);
-const maxLng = Math.max(...lngs);
-const spanLat = maxLat - minLat || 1e-12;
-const spanLng = maxLng - minLng || 1e-12;
+  render(): void {
+    clearScreen();
+    const w = getWidth();
+    const h = getHeight();
+    if (this.loading) {
+      drawText("正在登录…", w / 2, h / 2, 18, "#333333");
+    } else {
+      drawText(this.message, w / 2, h * 0.42, 16, "#666666");
+      this.retryBtn = drawButton(w / 2 - 90, h * 0.55, 180, 48, "重试", true);
+    }
+  }
 
-const centerX = canvas.width / 2;
-const centerY = canvas.height / 2;
+  onTap(x: number, y: number): void {
+    if (!this.loading && pointInRect(x, y, this.retryBtn)) {
+      void startAppFlow();
+    }
+  }
+}
 
-const screenPoints = boundary.map(([lat, lng]) => ({
-  x: centerX + ((lng - (minLng + maxLng) / 2) / spanLng) * CELL_SIZE,
-  y: centerY - ((lat - (minLat + maxLat) / 2) / spanLat) * CELL_SIZE,
-}));
+const loginScreen = new LoginScreen();
 
-ctx.clearRect(0, 0, canvas.width, canvas.height);
+// 登录 → 同意 → 就绪：登录返回 consented=true 时跳过定位说明。
+async function startAppFlow(): Promise<void> {
+  loginScreen.setLoading();
+  showScene(loginScreen);
+  try {
+    const { consented } = await ensureLogin();
+    setConsentGranted(consented);
+    if (consented) {
+      showScene(new HomeScene());
+    } else {
+      showScene(new ConsentScene());
+    }
+  } catch (error) {
+    loginScreen.setError(loginErrorMessage(error));
+    showScene(loginScreen);
+  }
+}
 
-ctx.lineWidth = 3;
-ctx.strokeStyle = "#00e5ff";
-ctx.beginPath();
-screenPoints.forEach((point, index) => {
-  if (index === 0) {
-    ctx.moveTo(point.x, point.y);
-  } else {
-    ctx.lineTo(point.x, point.y);
+function loginErrorMessage(error: unknown): string {
+  if (error instanceof TtLoginError) return error.message;
+  if (error instanceof NetError) return error.message;
+  if (error instanceof ApiError) return error.message;
+  return "登录失败，请重试";
+}
+
+initUI();
+
+tt.onShow(() => {
+  const scene = getCurrentScene();
+  if (scene instanceof HomeScene) {
+    scene.render();
   }
 });
-ctx.closePath();
-ctx.stroke();
 
-ctx.fillStyle = "#ffffff";
-ctx.font = "16px sans-serif";
-ctx.textAlign = "center";
-ctx.fillText(cell, centerX, 60);
+// 决定第一页。
+if (!tt.getStorageSync("ageShown")) {
+  showScene(new AgeScene(() => showScene(new OnboardingScene(() => void startAppFlow()))));
+} else if (!tt.getStorageSync("onboardingShown")) {
+  showScene(new OnboardingScene(() => void startAppFlow()));
+} else {
+  void startAppFlow();
+}

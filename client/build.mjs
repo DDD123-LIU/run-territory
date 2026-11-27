@@ -14,6 +14,9 @@ await build({
   format: "iife",
   target: "es2017",
   outfile: path.join(root, "dist/game.js"),
+  define: {
+    __API_BASE__: JSON.stringify(process.env.API_BASE || "http://localhost:3000"),
+  },
 });
 
 for (const name of ["game.json", "project.config.json"]) {

@@ -1,7 +1,69 @@
+// 本卡用到的抖音小游戏 API 类型声明（不安装第三方类型包）。
+
+interface DouyinTouch {
+  clientX: number;
+  clientY: number;
+  identifier?: number;
+}
+
+interface DouyinTouchEvent {
+  touches: DouyinTouch[];
+  changedTouches: DouyinTouch[];
+}
+
+interface DouyinSystemInfo {
+  windowWidth: number;
+  windowHeight: number;
+  pixelRatio: number;
+}
+
+interface DouyinRequestOptions {
+  url: string;
+  method?: "GET" | "POST";
+  data?: unknown;
+  header?: Record<string, string>;
+  timeout?: number;
+  success?: (res: { statusCode: number; data: unknown }) => void;
+  fail?: (err: { errMsg: string }) => void;
+  complete?: () => void;
+}
+
+interface DouyinLoginResult {
+  code: string;
+}
+
+interface DouyinGetLocationResult {
+  latitude: string;
+  longitude: string;
+  accuracy: number;
+  speed: number;
+}
+
 declare const tt: {
   createCanvas(): {
     width: number;
     height: number;
     getContext(contextId: "2d"): CanvasRenderingContext2D;
   };
+  getSystemInfoSync(): DouyinSystemInfo;
+  onTouchStart(callback: (event: DouyinTouchEvent) => void): void;
+  onTouchMove(callback: (event: DouyinTouchEvent) => void): void;
+  onTouchEnd(callback: (event: DouyinTouchEvent) => void): void;
+  login(options: {
+    success?: (res: DouyinLoginResult) => void;
+    fail?: (err: { errMsg: string }) => void;
+    complete?: () => void;
+  }): void;
+  request(options: DouyinRequestOptions): void;
+  getLocation(options: {
+    type?: string;
+    success?: (res: DouyinGetLocationResult) => void;
+    fail?: (err: { errMsg: string; errCode?: number }) => void;
+    complete?: () => void;
+  }): void;
+  getStorageSync(key: string): unknown;
+  setStorageSync(key: string, value: unknown): void;
+  removeStorageSync(key: string): void;
+  onShow(callback: () => void): void;
+  showToast(options: { title: string; icon?: string; duration?: number }): void;
 };
