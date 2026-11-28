@@ -346,3 +346,120 @@ describe("POST /v1/account/delete", () => {
     db.close();
   });
 });
+
+describe("注销接入周赛房间", () => {
+  it("A 是房主、B 在房间 → A 注销 → B 成为房主；A 的显示名/周结果/房间周榜清零，B 快照保留", async () => {
+    const { app, db } = createTestApp();
+    const tokenA = await login(app, "code-a");
+    const tokenB = await login(app, "code-b");
+    const aId = playerId(db, "openid-code-a");
+    const bId = playerId(db, "openid-code-b");
+
+    const createRes = await app.inject({
+      method: "POST",
+      url: "/v1/rooms",
+      headers: auth(tokenA),
+    });
+    const roomId = (createRes.json() as { room: { id: number } }).room.id;
+    const inviteCode = (
+      (
+        await app.inject({
+          method: "GET",
+          url: `/v1/rooms/${roomId}`,
+          headers: auth(tokenA),
+        })
+      ).json() as { inviteCode: string }
+    ).inviteCode;
+    await app.inject({
+      method: "POST",
+      url: "/v1/rooms/join",
+      payload: { code: inviteCode },
+      headers: auth(tokenB),
+    });
+
+    // A 的 week_results、房间周榜快照；B 的房间周榜快照
+    db.prepare(
+      "INSERT INTO week_results (player_id, week, count) VALUES (?, ?, ?)",
+    ).run(aId, "2026-11-23", 5);
+    db.prepare(
+      "INSERT INTO room_week_ranks (room_id, week, seat, player_id, name, is_ai, count, rank) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    ).run(roomId, "2026-11-23", 0, aId, "A", 0, 5, 1);
+    db.prepare(
+      "INSERT INTO room_week_ranks (room_id, week, seat, player_id, name, is_ai, count, rank) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    ).run(roomId, "2026-11-23", 1, bId, "B", 0, 3, 2);
+
+    const del = await deleteAccount(app, tokenA);
+    expect(del.statusCode).toBe(200);
+
+    const room = db
+      .prepare("SELECT owner_id AS ownerId FROM rooms WHERE id = ?")
+      .get(roomId) as { ownerId: number };
+    expect(room.ownerId).toBe(bId);
+    expect(countByPlayer(db, "display_names", aId)).toBe(0);
+    expect(countByPlayer(db, "week_results", aId)).toBe(0);
+    expect(countByPlayer(db, "room_week_ranks", aId)).toBe(0);
+    expect(countByPlayer(db, "room_week_ranks", bId)).toBe(1);
+
+    await app.close();
+    db.close();
+  });
+
+  it("A 是唯一真人（另有 AI）→ A 注销 → 房间解散（四张房间表该房间行为 0）", async () => {
+    const { app, db } = createTestApp();
+    const tokenA = await login(app, "code-a");
+
+    const createRes = await app.inject({
+      method: "POST",
+      url: "/v1/rooms",
+      headers: auth(tokenA),
+    });
+    const roomId = (createRes.json() as { room: { id: number } }).room.id;
+    await app.inject({
+      method: "POST",
+      url: `/v1/rooms/${roomId}/ais`,
+      payload: { level: "normal" },
+      headers: auth(tokenA),
+    });
+
+    const del = await deleteAccount(app, tokenA);
+    expect(del.statusCode).toBe(200);
+
+    for (const table of ["rooms", "room_members", "room_ais", "room_week_ranks"]) {
+      const count = (
+        db
+          .prepare(
+            table === "rooms"
+              ? `SELECT COUNT(*) AS count FROM ${table} WHERE id = ?`
+              : `SELECT COUNT(*) AS count FROM ${table} WHERE room_id = ?`,
+          )
+          .get(roomId) as { count: number }
+      ).count;
+      expect(count).toBe(0);
+    }
+
+    await app.close();
+    db.close();
+  });
+
+  it("A 同时在 2 个房间 → 注销后 room_members 中 A 的行为 0", async () => {
+    const { app, db } = createTestApp();
+    const tokenA = await login(app, "code-a");
+    const aId = playerId(db, "openid-code-a");
+
+    for (let i = 0; i < 2; i++) {
+      await app.inject({
+        method: "POST",
+        url: "/v1/rooms",
+        headers: auth(tokenA),
+      });
+    }
+
+    const del = await deleteAccount(app, tokenA);
+    expect(del.statusCode).toBe(200);
+
+    expect(countByPlayer(db, "room_members", aId)).toBe(0);
+
+    await app.close();
+    db.close();
+  });
+});

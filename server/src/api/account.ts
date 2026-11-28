@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 
+import { leaveAllRooms } from "../db/rooms.js";
 import { tx } from "../db/schema.js";
 import { AppError, type AppDeps } from "./app.js";
 import { requireAuth } from "./auth.js";
@@ -25,8 +26,9 @@ export function registerAccountRoutes(
 
 /**
  * 注销并删除玩家数据。所有多步写库都在同一个事务内。
- * 注意：以后的周赛卡、在家收获卡需要各自把「退出所有房间」「删除背包与
- * 加固记录」等清理逻辑接进这个函数（本函数只处理现有表）。
+ * 周赛卡已接入：退出所有房间（含房主转移或解散），并删除显示名、周结果、
+ * 房间周榜中该玩家的行（他人的快照行保留）。
+ * 注意：在家收获卡仍需把「删除背包与加固记录」等清理逻辑接进这个函数。
  */
 function deletePlayerData(
   db: AppDeps["db"],
@@ -54,6 +56,13 @@ function deletePlayerData(
   db.prepare("DELETE FROM cells WHERE kind = 'player' AND owner_id = ?").run(
     playerId,
   );
+
+  // 4.5 退出所有房间（含房主转移或解散），并删除该玩家的显示名、周结果、
+  // 房间周榜行（他人的快照行保留）
+  leaveAllRooms(db, playerId);
+  db.prepare("DELETE FROM display_names WHERE player_id = ?").run(playerId);
+  db.prepare("DELETE FROM week_results WHERE player_id = ?").run(playerId);
+  db.prepare("DELETE FROM room_week_ranks WHERE player_id = ?").run(playerId);
 
   // 5. 删除所有会话，令牌立即失效
   db.prepare("DELETE FROM sessions WHERE player_id = ?").run(playerId);

@@ -11,6 +11,7 @@ import { registerAuthRoutes } from "./auth.js";
 import { registerConsentRoutes } from "./consent.js";
 import { registerMapRoutes } from "./map.js";
 import { registerMeRoutes } from "./me.js";
+import { registerRoomRoutes } from "./rooms.js";
 import { registerRunRoutes } from "./runs.js";
 
 /** 对外错误代码 */
@@ -128,6 +129,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   registerMapRoutes(app, deps);
   registerRunRoutes(app, deps);
   registerMeRoutes(app, deps);
+  registerRoomRoutes(app, deps);
   registerAdminRoutes(app, deps);
   registerAccountRoutes(app, deps);
 
