@@ -18,6 +18,7 @@ import {
   type Scene,
 } from "../ui";
 import { RunScene, type RunView } from "./run";
+import { RoomsScene } from "./rooms";
 import { SettingsScene } from "./settings";
 
 const MAP_RADIUS_METERS = 1000;
@@ -46,6 +47,7 @@ export class MapScene implements Scene {
   private busy = false;
 
   private refreshBtn: Rect = { x: 0, y: 0, w: 0, h: 0 };
+  private roomsBtn: Rect = { x: 0, y: 0, w: 0, h: 0 };
   private settingsBtn: Rect = { x: 0, y: 0, w: 0, h: 0 };
   private retryBtn: Rect = { x: 0, y: 0, w: 0, h: 0 };
   private startBtn: Rect = { x: 0, y: 0, w: 0, h: 0 };
@@ -93,8 +95,10 @@ export class MapScene implements Scene {
 
     this.renderStatus(w);
 
-    this.refreshBtn = drawButton(w / 2 - 120, h - 128, 110, 48, "刷新", true);
-    this.settingsBtn = drawButton(w / 2 + 10, h - 128, 110, 48, "设置", false);
+    const bottomBtnW = (w - 40 - 2 * 10) / 3;
+    this.refreshBtn = drawButton(20, h - 128, bottomBtnW, 48, "刷新", true);
+    this.roomsBtn = drawButton(20 + bottomBtnW + 10, h - 128, bottomBtnW, 48, "周赛", false);
+    this.settingsBtn = drawButton(20 + (bottomBtnW + 10) * 2, h - 128, bottomBtnW, 48, "设置", false);
     if (this.startBusy) {
       this.startBtn = drawDisabledButton(20, h - 196, w - 40, 56, "开始圈地");
     } else {
@@ -131,6 +135,8 @@ export class MapScene implements Scene {
       this.render();
     } else if (pointInRect(x, y, this.refreshBtn)) {
       void this.load();
+    } else if (pointInRect(x, y, this.roomsBtn)) {
+      showScene(new RoomsScene(() => showScene(new MapScene())));
     } else if (pointInRect(x, y, this.settingsBtn)) {
       showScene(new SettingsScene(() => showScene(new MapScene())));
     }

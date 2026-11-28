@@ -71,13 +71,34 @@ declare const tt: {
   getStorageSync(key: string): unknown;
   setStorageSync(key: string, value: unknown): void;
   removeStorageSync(key: string): void;
-  onShow(callback: () => void): void;
+  getLaunchOptionsSync(): { query?: Record<string, string>; scene?: string };
+  onShow(callback: (res?: { query?: Record<string, string> }) => void): void;
   showToast(options: { title: string; icon?: string; duration?: number }): void;
   shareAppMessage(options: {
     title?: string;
     imageUrl?: string;
+    query?: string;
     success?: () => void;
     fail?: (err: { errMsg: string }) => void;
     complete?: () => void;
+  }): void;
+  showKeyboard(options: {
+    defaultValue: string;
+    maxLength: number;
+    multiple: boolean;
+    confirmHold: boolean;
+    confirmType: string;
+    success?: () => void;
+    fail?: (err: { errMsg: string }) => void;
+  }): void;
+  hideKeyboard(): void;
+  onKeyboardConfirm(callback: (res: { value: string }) => void): void;
+  offKeyboardConfirm(callback: (res: { value: string }) => void): void;
+  showModal(options: {
+    title: string;
+    content: string;
+    confirmText?: string;
+    cancelText?: string;
+    success?: (res: { confirm: boolean; cancel: boolean }) => void;
   }): void;
 };

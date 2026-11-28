@@ -5,6 +5,10 @@ export function setConsentGranted(value: boolean): void {
   consentGranted = value;
 }
 
+export function isConsentGranted(): boolean {
+  return consentGranted;
+}
+
 export interface LocationReading {
   lat: number;
   lng: number;
