@@ -101,4 +101,9 @@ declare const tt: {
     cancelText?: string;
     success?: (res: { confirm: boolean; cancel: boolean }) => void;
   }): void;
+  showActionSheet(options: {
+    itemList: string[];
+    success?: (res: { tapIndex: number }) => void;
+    fail?: () => void;
+  }): void;
 };

@@ -12,6 +12,7 @@ import {
   type Rect,
   type Scene,
 } from "../ui";
+import { drawRobotIcon } from "../render/robot";
 
 interface Entry {
   key: string | null;
@@ -24,6 +25,17 @@ interface Entry {
   isOwner: boolean;
 }
 
+interface LastWeek {
+  week: string;
+  entries: Array<{
+    name: string;
+    isAi: boolean;
+    count: number;
+    rank: number;
+    isMe: boolean;
+  }>;
+}
+
 interface RoomDetail {
   id: number;
   title: string;
@@ -33,7 +45,7 @@ interface RoomDetail {
   maxMembers: number;
   maxAis: number;
   entries: Entry[];
-  lastWeek: unknown | null;
+  lastWeek: LastWeek | null;
 }
 
 const ROW_H = 48;
@@ -71,10 +83,13 @@ export class RoomScene implements Scene {
 
   private backBtn: Rect = { x: 16, y: 24, w: 60, h: 40 };
   private inviteBtn: Rect = { x: 0, y: 0, w: 0, h: 0 };
+  private addAiBtn: Rect = { x: 0, y: 0, w: 0, h: 0 };
   private resetBtn: Rect = { x: 0, y: 0, w: 0, h: 0 };
   private leaveBtn: Rect = { x: 0, y: 0, w: 0, h: 0 };
   private retryBtn: Rect = { x: 0, y: 0, w: 0, h: 0 };
   private notMemberBackBtn: Rect = { x: 0, y: 0, w: 0, h: 0 };
+  private lastWeekCloseBtn: Rect = { x: 0, y: 0, w: 0, h: 0 };
+  private showLastWeek = false;
 
   constructor(
     private readonly roomId: number,
@@ -119,18 +134,38 @@ export class RoomScene implements Scene {
     drawText(detail.title, w / 2, 44, 22, "#333333");
     drawText(`本周（${detail.week} 起）`, w / 2, 70, 12, "#999999");
 
+    const canAddAi = this.canAddAi(detail);
     this.listTop = 96;
-    this.listBottom = h - 200;
+    this.listBottom = h - (canAddAi ? 250 : 200);
     this.drawLeaderboard(w, detail);
 
-    this.inviteBtn = drawButton(20, h - 184, w - 40, 48, "邀请好友", true);
+    const buttonW = w - 40;
+    const gap = 10;
+    let y = h - 76;
+    this.leaveBtn = drawButton(20, y, buttonW, 40, "退出房间", false);
+    y -= 40 + gap;
     if (detail.isOwner) {
-      this.resetBtn = drawButton(20, h - 126, w - 40, 40, "重置链接", false);
+      this.resetBtn = drawButton(20, y, buttonW, 40, "重置链接", false);
+      y -= 40 + gap;
     }
-    this.leaveBtn = drawButton(20, h - 76, w - 40, 40, "退出房间", false);
+    if (canAddAi) {
+      this.addAiBtn = drawButton(20, y, buttonW, 40, "加 AI 陪跑", true);
+      y -= 40 + gap;
+    }
+    this.inviteBtn = drawButton(20, y, buttonW, 48, "邀请好友", true);
+
+    if (this.showLastWeek && detail.lastWeek !== null) {
+      this.drawLastWeek(w, h, detail.lastWeek);
+    }
   }
 
   onTap(x: number, y: number): void {
+    if (this.showLastWeek) {
+      if (pointInRect(x, y, this.lastWeekCloseBtn)) {
+        this.closeLastWeek();
+      }
+      return;
+    }
     if (pointInRect(x, y, this.backBtn)) {
       this.onBack();
       return;
@@ -152,6 +187,8 @@ export class RoomScene implements Scene {
 
     if (pointInRect(x, y, this.inviteBtn)) {
       this.doInvite();
+    } else if (this.canAddAi(this.detail) && pointInRect(x, y, this.addAiBtn)) {
+      void this.doAddAi();
     } else if (this.detail.isOwner && pointInRect(x, y, this.resetBtn)) {
       void this.doReset();
     } else if (pointInRect(x, y, this.leaveBtn)) {
@@ -162,6 +199,7 @@ export class RoomScene implements Scene {
   }
 
   onScroll(dy: number): void {
+    if (this.showLastWeek) return;
     if (this.loading || this.error !== "" || this.detail === null || this.detail.entries.length === 0) {
       return;
     }
@@ -190,8 +228,9 @@ export class RoomScene implements Scene {
 
       let nameX = 64;
       if (entry.isAi) {
-        drawText("AI", nameX, rowY + ROW_H / 2, 13, "#999999", "left");
-        nameX += 28;
+        const iconSize = ROW_H * 0.7;
+        drawRobotIcon(ctx, nameX + iconSize / 2, rowY + ROW_H / 2, iconSize);
+        nameX += iconSize + 8;
       }
       drawText(entry.name, nameX, rowY + ROW_H / 2, 15, entry.isMe ? "#1a6ee0" : "#333333", "left");
       if (entry.isOwner) {
@@ -253,12 +292,14 @@ export class RoomScene implements Scene {
 
   private async doRemove(entry: Entry): Promise<void> {
     if (this.busy || this.detail === null || !this.detail.isOwner) return;
-    const ok = await confirmDialog("移出成员", `把 ${entry.name} 移出房间？`);
+    const ok = entry.isAi
+      ? await confirmDialog("移除 AI", `移除 ${entry.name}？`)
+      : await confirmDialog("移出成员", `把 ${entry.name} 移出房间？`);
     if (!ok) return;
     this.busy = true;
     try {
       await withAuthRetry(() => request(`/v1/rooms/${this.roomId}/remove`, { key: entry.key }));
-      tt.showToast({ title: "已移出", icon: "none" });
+      tt.showToast({ title: entry.isAi ? "已移除" : "已移出", icon: "none" });
       this.busy = false;
       await this.load();
     } catch (error) {
@@ -299,9 +340,7 @@ export class RoomScene implements Scene {
       const detail = await withAuthRetry(() =>
         request<RoomDetail>(`/v1/rooms/${this.roomId}`, undefined, "GET"),
       );
-      this.detail = detail;
-      this.notMember = false;
-      this.error = "";
+      this.applyDetail(detail);
     } catch (error) {
       if (error instanceof ApiError && error.code === "not_member") {
         this.notMember = true;
@@ -313,5 +352,111 @@ export class RoomScene implements Scene {
     this.loading = false;
     this.busy = false;
     this.render();
+  }
+
+  private applyDetail(detail: RoomDetail): void {
+    this.detail = detail;
+    this.notMember = false;
+    this.error = "";
+    this.showLastWeek =
+      detail.lastWeek !== null &&
+      tt.getStorageSync(`lastWeekSeen_${this.roomId}`) !== detail.lastWeek.week;
+  }
+
+  private canAddAi(detail: RoomDetail): boolean {
+    if (!detail.isOwner) return false;
+    const aiCount = detail.entries.filter((e) => e.isAi).length;
+    return aiCount < detail.maxAis && detail.entries.length < detail.maxMembers;
+  }
+
+  private async doAddAi(): Promise<void> {
+    if (this.busy || this.detail === null) return;
+    const levels = ["easy", "normal", "hard"] as const;
+    const tapIndex = await new Promise<number>((resolve) => {
+      tt.showActionSheet({
+        itemList: ["简单", "普通", "困难"],
+        success: (res) => resolve(res.tapIndex),
+        fail: () => resolve(-1),
+      });
+    });
+    if (tapIndex < 0 || tapIndex >= levels.length) return;
+    this.busy = true;
+    try {
+      const data = await withAuthRetry(() =>
+        request<{ room: RoomDetail }>(`/v1/rooms/${this.roomId}/ais`, {
+          level: levels[tapIndex],
+        }),
+      );
+      this.applyDetail(data.room);
+      tt.showToast({ title: "已添加", icon: "none" });
+    } catch (error) {
+      tt.showToast({ title: error instanceof Error ? error.message : "操作失败", icon: "none" });
+    }
+    this.busy = false;
+    this.render();
+  }
+
+  private closeLastWeek(): void {
+    if (this.detail?.lastWeek !== null && this.detail?.lastWeek !== undefined) {
+      tt.setStorageSync(`lastWeekSeen_${this.roomId}`, this.detail.lastWeek.week);
+    }
+    this.showLastWeek = false;
+    this.render();
+  }
+
+  private drawLastWeek(w: number, h: number, lastWeek: LastWeek): void {
+    const ctx = getCtx();
+    ctx.fillStyle = "rgba(0,0,0,0.5)";
+    ctx.fillRect(0, 0, w, h);
+
+    const cardW = w - 64;
+    const left = 32;
+    const titleH = 56;
+    const rowH = 34;
+    const footerH = 76;
+    const listH = Math.min(lastWeek.entries.length * rowH, h - 320);
+    const cardH = titleH + listH + footerH;
+    const top = (h - cardH) / 2;
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(left, top, cardW, cardH);
+    ctx.strokeStyle = "#e0e0e0";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(left, top, cardW, cardH);
+
+    drawText(`上周名次（${lastWeek.week} 起的一周）`, w / 2, top + titleH / 2, 18, "#333333");
+
+    ctx.strokeStyle = "#eeeeee";
+    ctx.beginPath();
+    ctx.moveTo(left, top + titleH);
+    ctx.lineTo(left + cardW, top + titleH);
+    ctx.stroke();
+
+    const listTop = top + titleH;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(left, listTop, cardW, listH);
+    ctx.clip();
+    for (let i = 0; i < lastWeek.entries.length; i++) {
+      const e = lastWeek.entries[i];
+      const y = listTop + i * rowH + rowH / 2;
+      if (e.isMe) {
+        ctx.fillStyle = "#e8f1ff";
+        ctx.fillRect(left, y - rowH / 2, cardW, rowH);
+      }
+      drawText(String(e.rank), left + 20, y, 13, "#666666", "left");
+      let nameX = left + 48;
+      if (e.isAi) {
+        const iconSize = rowH * 0.7;
+        drawRobotIcon(ctx, nameX + iconSize / 2, y, iconSize);
+        nameX += iconSize + 6;
+      }
+      drawText(e.name, nameX, y, 14, e.isMe ? "#1a6ee0" : "#333333", "left");
+      drawText(`${e.count} 格`, left + cardW - 16, y, 13, "#666666", "right");
+    }
+    ctx.restore();
+
+    const footerTop = top + titleH + listH;
+    this.lastWeekCloseBtn = drawButton(w / 2 - 100, footerTop + (footerH - 48) / 2, 200, 48, "知道了", true);
   }
 }
