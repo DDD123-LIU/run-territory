@@ -38,6 +38,9 @@ function createTestApp(options: { openid?: string; loginFails?: boolean } = {}) 
         }
         return { openid: options.openid ?? OPENID };
       },
+      async checkText() {
+        return "pass";
+      },
     },
     now: () => Date.now(),
   });

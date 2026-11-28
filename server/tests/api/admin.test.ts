@@ -32,6 +32,9 @@ function createTestApp() {
       async code2session(code: string) {
         return { openid: `openid-${code}` };
       },
+      async checkText() {
+        return "pass";
+      },
     },
     now: () => Date.UTC(2026, 10, 28, 4, 0, 0),
   });

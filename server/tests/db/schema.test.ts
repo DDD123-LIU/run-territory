@@ -17,6 +17,12 @@ const TABLES = [
   "week_visits",
   "events",
   "daily_stats",
+  "display_names",
+  "rooms",
+  "room_members",
+  "room_ais",
+  "room_week_ranks",
+  "week_results",
 ];
 
 function insertPlayer(db: ReturnType<typeof openDb>, openid = "openid-1"): number {
@@ -27,7 +33,7 @@ function insertPlayer(db: ReturnType<typeof openDb>, openid = "openid-1"): numbe
 }
 
 describe("openDb", () => {
-  it("建出全部 10 张表", () => {
+  it("建出全部 16 张表", () => {
     const db = openDb(":memory:");
 
     const rows = db
@@ -91,6 +97,64 @@ describe("openDb", () => {
         )
         .run("cell-b", playerId),
     ).toThrow();
+
+    db.close();
+  });
+});
+
+describe("周赛相关表", () => {
+  function insertRoom(
+    db: ReturnType<typeof openDb>,
+    ownerId: number,
+    inviteCode = "ABCDEF123456",
+  ): number {
+    return Number(
+      db
+        .prepare(
+          "INSERT INTO rooms (owner_id, invite_code, created_at) VALUES (?, ?, ?)",
+        )
+        .run(ownerId, inviteCode, Date.now()).lastInsertRowid,
+    );
+  }
+
+  it("room_ais.level 插入 'x' 报错", () => {
+    const db = openDb(":memory:");
+    const playerId = insertPlayer(db);
+    const roomId = insertRoom(db, playerId);
+
+    expect(() =>
+      db
+        .prepare(
+          "INSERT INTO room_ais (room_id, level, seed, added_at) VALUES (?, 'x', 0, ?)",
+        )
+        .run(roomId, Date.now()),
+    ).toThrow();
+
+    db.close();
+  });
+
+  it("rooms.invite_code 重复插入报错", () => {
+    const db = openDb(":memory:");
+    const playerId = insertPlayer(db);
+
+    insertRoom(db, playerId, "DUPCODE123456");
+
+    expect(() => insertRoom(db, playerId, "DUPCODE123456")).toThrow();
+
+    db.close();
+  });
+
+  it("room_members (room_id, player_id) 重复插入报错", () => {
+    const db = openDb(":memory:");
+    const playerId = insertPlayer(db);
+    const roomId = insertRoom(db, playerId);
+
+    const insert = db.prepare(
+      "INSERT INTO room_members (room_id, player_id, joined_at) VALUES (?, ?, ?)",
+    );
+    insert.run(roomId, playerId, Date.now());
+
+    expect(() => insert.run(roomId, playerId, Date.now())).toThrow();
 
     db.close();
   });

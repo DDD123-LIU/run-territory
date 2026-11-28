@@ -12,5 +12,11 @@
   "decayDays": 7,
   "maxDefense": 3,
   "mapRadiusMeters": 1000,
-  "pointRetentionDays": 23
+  "pointRetentionDays": 23,
+  "maxRoomsPerPlayer": 3,
+  "maxRoomMembers": 4,
+  "maxAisPerRoom": 2,
+  "aiTargetEasy": 14,
+  "aiTargetNormal": 28,
+  "aiTargetHard": 70
 }

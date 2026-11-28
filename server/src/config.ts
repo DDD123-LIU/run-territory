@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** 规则配置：14 个阈值，全部必须是大于 0 的数字 */
+/** 规则配置：20 个阈值，全部必须是大于 0 的数字 */
 export interface RulesConfig {
   maxAccuracyMeters: number;
   maxInstantSpeedMps: number;
@@ -18,6 +18,12 @@ export interface RulesConfig {
   maxDefense: number;
   mapRadiusMeters: number;
   pointRetentionDays: number;
+  maxRoomsPerPlayer: number;
+  maxRoomMembers: number;
+  maxAisPerRoom: number;
+  aiTargetEasy: number;
+  aiTargetNormal: number;
+  aiTargetHard: number;
 }
 
 /** 必须存在且合法的规则键（`_说明` 之类的注释键不在此列） */
@@ -36,6 +42,12 @@ export const RULES_NUMBER_KEYS: readonly (keyof RulesConfig)[] = [
   "maxDefense",
   "mapRadiusMeters",
   "pointRetentionDays",
+  "maxRoomsPerPlayer",
+  "maxRoomMembers",
+  "maxAisPerRoom",
+  "aiTargetEasy",
+  "aiTargetNormal",
+  "aiTargetHard",
 ];
 
 /** 环境变量配置 */

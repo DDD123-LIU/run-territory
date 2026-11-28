@@ -55,6 +55,9 @@ function createTestApp() {
       async code2session(code: string) {
         return { openid: `openid-${code}` };
       },
+      async checkText() {
+        return "pass";
+      },
     },
     now: clock.now,
   });

@@ -31,6 +31,9 @@ describe("GET /health", () => {
         async code2session() {
           throw new Error("健康检查不应调用抖音登录");
         },
+        async checkText() {
+          return "pass";
+        },
       },
       now: () => Date.now(),
     });

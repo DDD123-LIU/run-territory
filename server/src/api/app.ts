@@ -10,6 +10,7 @@ import { registerAdminRoutes } from "./admin.js";
 import { registerAuthRoutes } from "./auth.js";
 import { registerConsentRoutes } from "./consent.js";
 import { registerMapRoutes } from "./map.js";
+import { registerMeRoutes } from "./me.js";
 import { registerRunRoutes } from "./runs.js";
 
 /** 对外错误代码 */
@@ -20,7 +21,15 @@ export type ErrorCode =
   | "account_deleted"
   | "run_active"
   | "no_active_run"
-  | "server_error";
+  | "server_error"
+  | "name_rejected"
+  | "name_check_unavailable"
+  | "room_limit"
+  | "room_full"
+  | "invite_invalid"
+  | "not_member"
+  | "not_owner"
+  | "ai_limit";
 
 /** 错误代码 → HTTP 状态与给玩家看的中文 */
 const ERRORS: Record<ErrorCode, { status: number; message: string }> = {
@@ -31,6 +40,14 @@ const ERRORS: Record<ErrorCode, { status: number; message: string }> = {
   run_active: { status: 409, message: "已有进行中的一局" },
   no_active_run: { status: 404, message: "没有进行中的一局" },
   server_error: { status: 500, message: "服务暂时不可用，请稍后再试" },
+  name_rejected: { status: 400, message: "这个名字不能用，换一个吧" },
+  name_check_unavailable: { status: 503, message: "暂时无法检查名字，请稍后再试" },
+  room_limit: { status: 409, message: "加入的房间已达上限" },
+  room_full: { status: 409, message: "房间已满" },
+  invite_invalid: { status: 404, message: "链接已失效" },
+  not_member: { status: 404, message: "你不在这个房间" },
+  not_owner: { status: 403, message: "只有房主能这样做" },
+  ai_limit: { status: 409, message: "AI 陪跑已达上限" },
 };
 
 /** 业务错误：路由里 throw new AppError("unauthorized") 即返回统一格式 */
@@ -110,6 +127,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   registerConsentRoutes(app, deps);
   registerMapRoutes(app, deps);
   registerRunRoutes(app, deps);
+  registerMeRoutes(app, deps);
   registerAdminRoutes(app, deps);
   registerAccountRoutes(app, deps);
 

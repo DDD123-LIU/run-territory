@@ -83,6 +83,49 @@ CREATE TABLE IF NOT EXISTS daily_stats (
   day TEXT PRIMARY KEY,
   json TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS display_names (
+  player_id INTEGER PRIMARY KEY REFERENCES players(id),
+  name TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS rooms (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  owner_id INTEGER NOT NULL REFERENCES players(id),   -- 不下发
+  invite_code TEXT NOT NULL UNIQUE,                   -- 16 位字母数字，可重置
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS room_members (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,               -- 对外成员键 m<id>
+  room_id INTEGER NOT NULL REFERENCES rooms(id),
+  player_id INTEGER NOT NULL REFERENCES players(id),  -- 不下发
+  joined_at INTEGER NOT NULL,
+  UNIQUE (room_id, player_id)
+);
+CREATE INDEX IF NOT EXISTS room_members_player ON room_members(player_id);
+CREATE TABLE IF NOT EXISTS room_ais (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,               -- 对外成员键 a<id>
+  room_id INTEGER NOT NULL REFERENCES rooms(id),
+  level TEXT NOT NULL CHECK (level IN ('easy','normal','hard')),
+  seed INTEGER NOT NULL,                              -- 0 ≤ seed < 2^31
+  added_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS room_week_ranks (
+  room_id INTEGER NOT NULL,
+  week TEXT NOT NULL,
+  seat INTEGER NOT NULL,                              -- 快照内显示顺序 0,1,2…
+  player_id INTEGER,                                  -- 真人填，AI 为 NULL；不下发
+  name TEXT NOT NULL,
+  is_ai INTEGER NOT NULL,
+  count INTEGER NOT NULL,
+  rank INTEGER NOT NULL,
+  PRIMARY KEY (room_id, week, seat)
+);
+CREATE TABLE IF NOT EXISTS week_results (
+  player_id INTEGER NOT NULL,
+  week TEXT NOT NULL,
+  count INTEGER NOT NULL,
+  PRIMARY KEY (player_id, week)
+);
 `;
 
 /**

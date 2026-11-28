@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { code2session } from "../src/douyin.js";
+import {
+  checkText,
+  code2session,
+  resetTokenCacheForTest,
+} from "../src/douyin.js";
 
 const APPID = "test-appid";
 const SECRET = "test-secret-value-should-never-leak";
@@ -96,5 +100,211 @@ describe("code2session", () => {
 
     expect(error.message).toContain("Douyin登录失败");
     expect(error.message).not.toContain(SESSION_KEY);
+  });
+});
+
+/** 假 fetch：token 接口成功返回，检测接口返回给定响应体 */
+function checkFetchFor(detectBody: unknown): typeof fetch {
+  return (async (url: string | URL | Request) => {
+    const target = String(url);
+    if (target.includes("/apps/v2/token")) {
+      return jsonResponse({
+        err_no: 0,
+        err_tips: "success",
+        data: { access_token: "tok", expires_in: 7200 },
+      });
+    }
+    return jsonResponse(detectBody);
+  }) as typeof fetch;
+}
+
+describe("checkText", () => {
+  it("首次先取 token 再检测；有效期内复用；过期前 4 分钟重取", async () => {
+    resetTokenCacheForTest();
+
+    let tokenCalls = 0;
+    let detectCalls = 0;
+    let now = 0;
+
+    const fetchImpl = (async (url: string | URL | Request) => {
+      const target = String(url);
+      if (target.includes("/apps/v2/token")) {
+        tokenCalls += 1;
+        return jsonResponse({
+          err_no: 0,
+          err_tips: "success",
+          data: { access_token: "tok", expires_in: 7200 },
+        });
+      }
+      detectCalls += 1;
+      return jsonResponse({ data: [{ predicts: [{ prob: 0 }] }] });
+    }) as typeof fetch;
+
+    const options = () => ({
+      appid: APPID,
+      secret: SECRET,
+      fetchImpl,
+      now: () => now,
+    });
+
+    expect(await checkText("名字", options())).toBe("pass");
+    expect(tokenCalls).toBe(1);
+    expect(detectCalls).toBe(1);
+
+    expect(await checkText("名字", options())).toBe("pass");
+    expect(tokenCalls).toBe(1);
+    expect(detectCalls).toBe(2);
+
+    // 推进到过期前 4 分钟：仍在缓存内
+    now = (7200 - 300 - 1) * 1000;
+    expect(await checkText("名字", options())).toBe("pass");
+    expect(tokenCalls).toBe(1);
+
+    // 到达过期前 4 分钟：重取
+    now = (7200 - 300) * 1000;
+    expect(await checkText("名字", options())).toBe("pass");
+    expect(tokenCalls).toBe(2);
+  });
+
+  it("predicts [{prob:0}] pass；[{prob:1}]、[{prob:0,hit:true}] reject", async () => {
+    resetTokenCacheForTest();
+    expect(
+      await checkText("名字", {
+        appid: APPID,
+        secret: SECRET,
+        fetchImpl: checkFetchFor({ data: [{ predicts: [{ prob: 0 }] }] }),
+        now: () => 0,
+      }),
+    ).toBe("pass");
+
+    resetTokenCacheForTest();
+    expect(
+      await checkText("名字", {
+        appid: APPID,
+        secret: SECRET,
+        fetchImpl: checkFetchFor({ data: [{ predicts: [{ prob: 1 }] }] }),
+        now: () => 0,
+      }),
+    ).toBe("reject");
+
+    resetTokenCacheForTest();
+    expect(
+      await checkText("名字", {
+        appid: APPID,
+        secret: SECRET,
+        fetchImpl: checkFetchFor({
+          data: [{ predicts: [{ prob: 0, hit: true }] }],
+        }),
+        now: () => 0,
+      }),
+    ).toBe("reject");
+  });
+
+  it("检测返回 { code: 401 } 重取 token 重试一次；连续两次 401 抛错", async () => {
+    // 第一次检测 401，重试后成功
+    resetTokenCacheForTest();
+    let tokenCalls = 0;
+    let detectCalls = 0;
+    const fetchImpl = (async (url: string | URL | Request) => {
+      const target = String(url);
+      if (target.includes("/apps/v2/token")) {
+        tokenCalls += 1;
+        return jsonResponse({
+          err_no: 0,
+          err_tips: "success",
+          data: { access_token: `tok-${tokenCalls}`, expires_in: 7200 },
+        });
+      }
+      detectCalls += 1;
+      if (detectCalls === 1) {
+        return jsonResponse({ code: 401 });
+      }
+      return jsonResponse({ data: [{ predicts: [{ prob: 0 }] }] });
+    }) as typeof fetch;
+
+    expect(
+      await checkText("名字", {
+        appid: APPID,
+        secret: SECRET,
+        fetchImpl,
+        now: () => 0,
+      }),
+    ).toBe("pass");
+    expect(tokenCalls).toBe(2);
+    expect(detectCalls).toBe(2);
+
+    // 连续两次 401 抛错
+    resetTokenCacheForTest();
+    let always401TokenCalls = 0;
+    const always401 = (async (url: string | URL | Request) => {
+      const target = String(url);
+      if (target.includes("/apps/v2/token")) {
+        always401TokenCalls += 1;
+        return jsonResponse({
+          err_no: 0,
+          err_tips: "success",
+          data: { access_token: "tok", expires_in: 7200 },
+        });
+      }
+      return jsonResponse({ code: 401 });
+    }) as typeof fetch;
+
+    const error = await caught(
+      checkText("名字", {
+        appid: APPID,
+        secret: SECRET,
+        fetchImpl: always401,
+        now: () => 0,
+      }),
+    );
+    expect(error).toBeInstanceOf(Error);
+    expect(always401TokenCalls).toBe(2);
+  });
+
+  it("网络错误、err_no 不为 0、data 缺失都抛错，错误信息不含 token/secret/文本", async () => {
+    const secret = "SECRET_VALUE_XYZ";
+    const text = "要检测的名字";
+
+    // 网络错误（发生在取 token）
+    resetTokenCacheForTest();
+    const netError = await caught(
+      checkText(text, {
+        appid: APPID,
+        secret,
+        fetchImpl: (async () => {
+          throw new Error(`fetch failed secret=${secret}`);
+        }) as typeof fetch,
+        now: () => 0,
+      }),
+    );
+    expect(netError.message).not.toContain(secret);
+    expect(netError.message).not.toContain(text);
+
+    // err_no 不为 0
+    resetTokenCacheForTest();
+    const errNoError = await caught(
+      checkText(text, {
+        appid: APPID,
+        secret,
+        fetchImpl: (async () =>
+          jsonResponse({ err_no: 1, err_tips: "fail" })) as typeof fetch,
+        now: () => 0,
+      }),
+    );
+    expect(errNoError.message).not.toContain(secret);
+    expect(errNoError.message).not.toContain(text);
+
+    // data 缺失
+    resetTokenCacheForTest();
+    const dataMissingError = await caught(
+      checkText(text, {
+        appid: APPID,
+        secret,
+        fetchImpl: checkFetchFor({}),
+        now: () => 0,
+      }),
+    );
+    expect(dataMissingError.message).not.toContain(secret);
+    expect(dataMissingError.message).not.toContain(text);
   });
 });

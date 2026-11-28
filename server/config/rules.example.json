@@ -13,5 +13,11 @@
   "decayDays": 0,
   "maxDefense": 0,
   "mapRadiusMeters": 0,
-  "pointRetentionDays": 0
+  "pointRetentionDays": 0,
+  "maxRoomsPerPlayer": 0,
+  "maxRoomMembers": 0,
+  "maxAisPerRoom": 0,
+  "aiTargetEasy": 0,
+  "aiTargetNormal": 0,
+  "aiTargetHard": 0
 }
