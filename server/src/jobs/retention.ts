@@ -15,6 +15,8 @@ export interface RetentionResult {
   sessions: number;
   /** 本轮去掉 result_json 中 cells 字段的局数 */
   runResults: number;
+  /** 本轮删除的过期房间周榜快照行数 */
+  roomWeekRanks: number;
 }
 
 /**
@@ -72,6 +74,11 @@ export function runRetention(
       .prepare("DELETE FROM sessions WHERE expires_at < ?")
       .run(now);
 
+    // 6. 过期房间周榜快照：删 14 天前那周；week_results 长期保留不删
+    const deletedRoomWeekRanks = db
+      .prepare("DELETE FROM room_week_ranks WHERE week < ?")
+      .run(weekKey(now - 14 * DAY_MS));
+
     return {
       points: Number(deletedPoints.changes),
       dailyEffects: Number(deletedEffects.changes),
@@ -79,6 +86,7 @@ export function runRetention(
       events: Number(deletedEvents.changes),
       sessions: Number(deletedSessions.changes),
       runResults,
+      roomWeekRanks: Number(deletedRoomWeekRanks.changes),
     };
   });
 }

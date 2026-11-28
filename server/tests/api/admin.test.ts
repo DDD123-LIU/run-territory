@@ -86,6 +86,7 @@ describe("GET /v1/admin/stats", () => {
       openEnded: 0,
       void: {},
       rejected: {},
+      race: { rooms: 0, roomPlayers: 0, activeRoomPlayers: 0 },
     };
     db.prepare("INSERT INTO daily_stats (day, json) VALUES (?, ?)").run(
       "2026-11-26",
@@ -109,6 +110,40 @@ describe("GET /v1/admin/stats", () => {
     const byDay = new Map(days.map((d) => [d.day, d]));
     expect(byDay.get("2026-11-26")).toEqual(archived);
     expect(byDay.get("2026-11-28")?.dau).toBe(1);
+
+    await app.close();
+    db.close();
+  });
+
+  it("旧存档（无 race）返回时补默认 race 零值", async () => {
+    const { app, db } = createTestApp();
+
+    db.prepare("INSERT INTO daily_stats (day, json) VALUES (?, ?)").run(
+      "2026-11-26",
+      JSON.stringify({
+        day: "2026-11-26",
+        dau: 7,
+        runStart: 0,
+        closed: 0,
+        openEnded: 0,
+        void: {},
+        rejected: {},
+      }),
+    );
+
+    const res = await app.inject({
+      method: "GET",
+      url: "/v1/admin/stats?from=2026-11-26&to=2026-11-26",
+      headers: adminHeader(ADMIN_TOKEN),
+    });
+
+    expect(res.statusCode).toBe(200);
+    const days = (res.json() as { days: Array<Record<string, unknown>> }).days;
+    expect(days[0]?.race).toEqual({
+      rooms: 0,
+      roomPlayers: 0,
+      activeRoomPlayers: 0,
+    });
 
     await app.close();
     db.close();

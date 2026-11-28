@@ -178,6 +178,9 @@ describe("日志隐私", () => {
 
     const all = lines.join("\n");
 
+    // 0. 确保日志确实写进了内存流，避免空过
+    expect(lines.length).toBeGreaterThan(0);
+
     // 1. 日志全文不出现任何一个坐标字符串（保留 5 位小数）
     for (const coord of sentCoords) {
       expect(all).not.toContain(coord);

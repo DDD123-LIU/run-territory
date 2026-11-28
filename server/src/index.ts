@@ -13,6 +13,7 @@ import { runDailyStats } from "./jobs/daily-stats.js";
 import { runDecay } from "./jobs/decay.js";
 import { runRetention } from "./jobs/retention.js";
 import { settleTimedOutRuns } from "./jobs/run-timeout.js";
+import { runWeeklySnapshot } from "./jobs/weekly-snapshot.js";
 
 // server/.env 存在时先加载（Node 内置，不引入依赖）；已存在的环境变量优先
 const serverDir = path.resolve(
@@ -62,6 +63,28 @@ cron.schedule(
       app.log.error(
         { message: error instanceof Error ? error.message : "unknown" },
         "数据保留清理失败",
+      );
+    }
+  },
+  cronOptions,
+);
+
+// 每 5 分钟幂等生成上周名次快照与每周成绩
+cron.schedule(
+  "*/5 * * * *",
+  () => {
+    try {
+      const result = runWeeklySnapshot(db, rules, Date.now());
+      if (result.rooms > 0 || result.players > 0) {
+        app.log.info(result, "周赛快照与成绩已生成");
+      }
+    } catch (error) {
+      app.log.error(
+        {
+          name: error instanceof Error ? error.name : "unknown",
+          message: error instanceof Error ? error.message : "unknown",
+        },
+        "周赛快照生成失败",
       );
     }
   },

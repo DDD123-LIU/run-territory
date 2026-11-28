@@ -42,6 +42,7 @@ describe("computeDayStats", () => {
       openEnded: 1,
       void: { segment_speed: 2 },
       rejected: { accuracy: 1, too_close: 1 },
+      race: { rooms: 0, roomPlayers: 0, activeRoomPlayers: 0 },
     });
 
     const json = JSON.stringify(stats);
@@ -87,3 +88,78 @@ describe("runDailyStats", () => {
     db.close();
   });
 });
+
+describe("computeDayStats 周赛统计", () => {
+  it("2 房间 3 个不同真人（1 人在两房）、2 人当周有 visits → 计数正确且不含显示名", () => {
+    const db = openDb(":memory:");
+    const day = "2026-11-23";
+
+    const p1 = insertPlayer(db, "p1");
+    const p2 = insertPlayer(db, "p2");
+    const p3 = insertPlayer(db, "p3");
+
+    db.prepare(
+      "INSERT INTO display_names (player_id, name, updated_at) VALUES (?, ?, ?)",
+    ).run(p1, "秘密名字甲", 0);
+    db.prepare(
+      "INSERT INTO display_names (player_id, name, updated_at) VALUES (?, ?, ?)",
+    ).run(p2, "秘密名字乙", 0);
+    db.prepare(
+      "INSERT INTO display_names (player_id, name, updated_at) VALUES (?, ?, ?)",
+    ).run(p3, "秘密名字丙", 0);
+
+    const r1 = Number(
+      db
+        .prepare("INSERT INTO rooms (owner_id, invite_code, created_at) VALUES (?, ?, ?)")
+        .run(p1, "code-1", 0).lastInsertRowid,
+    );
+    const r2 = Number(
+      db
+        .prepare("INSERT INTO rooms (owner_id, invite_code, created_at) VALUES (?, ?, ?)")
+        .run(p2, "code-2", 0).lastInsertRowid,
+    );
+
+    db.prepare(
+      "INSERT INTO room_members (room_id, player_id, joined_at) VALUES (?, ?, ?)",
+    ).run(r1, p1, 0);
+    db.prepare(
+      "INSERT INTO room_members (room_id, player_id, joined_at) VALUES (?, ?, ?)",
+    ).run(r1, p2, 0);
+    db.prepare(
+      "INSERT INTO room_members (room_id, player_id, joined_at) VALUES (?, ?, ?)",
+    ).run(r2, p1, 0);
+    db.prepare(
+      "INSERT INTO room_members (room_id, player_id, joined_at) VALUES (?, ?, ?)",
+    ).run(r2, p3, 0);
+
+    db.prepare(
+      "INSERT INTO week_visits (player_id, week, cell_id) VALUES (?, ?, ?)",
+    ).run(p1, "2026-11-23", "c1");
+    db.prepare(
+      "INSERT INTO week_visits (player_id, week, cell_id) VALUES (?, ?, ?)",
+    ).run(p2, "2026-11-23", "c2");
+
+    const stats = computeDayStats(db, day);
+    expect(stats.race).toEqual({
+      rooms: 2,
+      roomPlayers: 3,
+      activeRoomPlayers: 2,
+    });
+
+    const json = JSON.stringify(stats);
+    expect(json).not.toContain("秘密名字");
+    expect(json).not.toContain("甲");
+    expect(json).not.toContain("乙");
+    expect(json).not.toContain("丙");
+
+    db.close();
+  });
+});
+
+function insertPlayer(db: ReturnType<typeof openDb>, openid: string): number {
+  return Number(
+    db
+      .prepare("INSERT INTO players (openid, created_at) VALUES (?, ?)")
+      .run(openid, 0).lastInsertRowid,
+  );
+}

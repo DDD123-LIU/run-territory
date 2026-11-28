@@ -7,6 +7,7 @@ import { buildApp } from "../../src/api/app.js";
 import { loadRules } from "../../src/config.js";
 import { CONSENT_VERSION } from "../../src/consent-version.js";
 import { openDb } from "../../src/db/schema.js";
+import { runWeeklySnapshot } from "../../src/jobs/weekly-snapshot.js";
 
 process.env.LOG_LEVEL = "silent";
 
@@ -14,11 +15,13 @@ const RULES_FIXTURE = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../fixtures/rules.test.json",
 );
+const rules = loadRules(RULES_FIXTURE);
 
 // 北京时间 2026-11-23（周一）00:00
 const BASE = Date.UTC(2026, 10, 22, 16, 0, 0);
 const HOUR = 60 * 60 * 1000;
 const MINUTE = 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 interface RoomDetail {
   id: number;
@@ -638,6 +641,72 @@ describe("周赛房间接口", () => {
     const detail = (await (await getRoom(app, tokenA, roomId)).json()) as RoomDetail;
     expect(detail.entries.map((e) => e.count)).toEqual([5, 5, 2]);
     expect(detail.entries.map((e) => e.rank)).toEqual([1, 1, 3]);
+
+    await app.close();
+    db.close();
+  });
+
+  it("执行快照后，A 的 lastWeek 返回上周名次且不含 player_id/seat", async () => {
+    const { app, db, clock } = createTestApp();
+    const tokenA = await login(app, "a");
+    const tokenB = await login(app, "b");
+
+    const roomId = (await (await createRoom(app, tokenA)).json()).room.id;
+    const inviteCode = (await (await getRoom(app, tokenA, roomId)).json()).inviteCode;
+    await joinRoom(app, tokenB, inviteCode);
+    await addAi(app, tokenA, roomId, "normal");
+
+    insertVisits(db, playerId(db, "a"), "2026-11-23", ["a1", "a2", "a3", "a4", "a5"]);
+    insertVisits(db, playerId(db, "b"), "2026-11-23", ["b1", "b2", "b3", "b4", "b5"]);
+
+    clock.set(BASE + 7 * DAY_MS + 3 * MINUTE);
+    const snap = runWeeklySnapshot(db, rules, clock.now());
+    expect(snap.rooms).toBe(1);
+
+    const res = await getRoom(app, tokenA, roomId);
+    expect(res.statusCode).toBe(200);
+    expect(res.body).not.toContain("player_id");
+    expect(res.body).not.toContain("seat");
+
+    const detail = res.json() as RoomDetail;
+    expect(detail.lastWeek).not.toBeNull();
+    const lastWeek = detail.lastWeek as {
+      week: string;
+      entries: Array<{
+        name: string;
+        isAi: boolean;
+        count: number;
+        rank: number;
+        isMe: boolean;
+      }>;
+    };
+    expect(lastWeek.week).toBe("2026-11-23");
+    expect(lastWeek.entries).toHaveLength(3);
+    expect(lastWeek.entries.some((e) => e.isMe)).toBe(true);
+
+    await app.close();
+    db.close();
+  });
+
+  it("W2 之后才加入的 C 看到 lastWeek 为 null", async () => {
+    const { app, db, clock } = createTestApp();
+    const tokenA = await login(app, "a");
+    const tokenC = await login(app, "c");
+
+    const roomId = (await (await createRoom(app, tokenA)).json()).room.id;
+    const inviteCode = (await (await getRoom(app, tokenA, roomId)).json()).inviteCode;
+
+    insertVisits(db, playerId(db, "a"), "2026-11-23", ["a1"]);
+
+    clock.set(BASE + 7 * DAY_MS + 3 * MINUTE);
+    runWeeklySnapshot(db, rules, clock.now());
+
+    clock.set(BASE + 8 * DAY_MS);
+    await joinRoom(app, tokenC, inviteCode);
+
+    const res = await getRoom(app, tokenC, roomId);
+    expect(res.statusCode).toBe(200);
+    expect((res.json() as RoomDetail).lastWeek).toBeNull();
 
     await app.close();
     db.close();

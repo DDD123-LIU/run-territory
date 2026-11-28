@@ -29,11 +29,11 @@ export function registerAdminRoutes(
       const archived = deps.db
         .prepare("SELECT json FROM daily_stats WHERE day = ?")
         .get(day) as { json: string } | undefined;
-      days.push(
+      const stats =
         archived === undefined
           ? computeDayStats(deps.db, day)
-          : (JSON.parse(archived.json) as DayStats),
-      );
+          : (JSON.parse(archived.json) as DayStats);
+      days.push(withRaceDefault(stats));
     }
 
     return { days };
@@ -100,4 +100,15 @@ function parseDay(value: unknown): number | null {
   }
 
   return utc - BEIJING_OFFSET_MS;
+}
+
+/** 旧存档缺少 race 时补默认零值 */
+function withRaceDefault(stats: DayStats): DayStats {
+  if (stats.race === undefined) {
+    return {
+      ...stats,
+      race: { rooms: 0, roomPlayers: 0, activeRoomPlayers: 0 },
+    };
+  }
+  return stats;
 }

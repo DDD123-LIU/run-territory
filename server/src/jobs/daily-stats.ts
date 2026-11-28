@@ -1,8 +1,17 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import { dayKey } from "../time.js";
+import { dayKey, weekKey } from "../time.js";
 
 const DAY_MS = 86400000;
+const HOUR_MS = 60 * 60 * 1000;
+const BEIJING_OFFSET_MS = 8 * 60 * 60 * 1000;
+
+/** 周赛相关计数 */
+export interface RaceStats {
+  rooms: number;
+  roomPlayers: number;
+  activeRoomPlayers: number;
+}
 
 /** 某个北京时间日期的运营统计，只含计数，不含玩家 ID 与坐标 */
 export interface DayStats {
@@ -13,6 +22,7 @@ export interface DayStats {
   openEnded: number;
   void: Record<string, number>;
   rejected: Record<string, number>;
+  race: RaceStats;
 }
 
 interface CountRow {
@@ -54,6 +64,24 @@ export function computeDayStats(db: DatabaseSync, day: string): DayStats {
     )
     .all(day) as unknown as ReasonRow[];
 
+  const raceWeek = weekKey(dayNoonUtc(day));
+  const rooms = (
+    db.prepare("SELECT COUNT(*) AS count FROM rooms").get() as unknown as CountRow
+  ).count;
+  const roomPlayers = (
+    db
+      .prepare("SELECT COUNT(DISTINCT player_id) AS count FROM room_members")
+      .get() as unknown as CountRow
+  ).count;
+  const activeRoomPlayers = (
+    db
+      .prepare(
+        `SELECT COUNT(DISTINCT player_id) AS count FROM room_members
+          WHERE player_id IN (SELECT DISTINCT player_id FROM week_visits WHERE week = ?)`,
+      )
+      .get(raceWeek) as unknown as CountRow
+  ).count;
+
   return {
     day,
     dau: Number(dau),
@@ -62,6 +90,11 @@ export function computeDayStats(db: DatabaseSync, day: string): DayStats {
     openEnded: typeCount.get("open_ended") ?? 0,
     void: groupByReason(voidRows),
     rejected: groupByReason(rejectedRows),
+    race: {
+      rooms: Number(rooms),
+      roomPlayers: Number(roomPlayers),
+      activeRoomPlayers: Number(activeRoomPlayers),
+    },
   };
 }
 
@@ -78,6 +111,12 @@ export function runDailyStats(db: DatabaseSync, now: number): DayStats {
   ).run(day, JSON.stringify(stats));
 
   return stats;
+}
+
+/** 由 "YYYY-MM-DD" 换算该北京日中午 12:00 对应的 UTC 毫秒 */
+function dayNoonUtc(day: string): number {
+  const [year, month, date] = day.split("-").map(Number);
+  return Date.UTC(year, month - 1, date) + 12 * HOUR_MS - BEIJING_OFFSET_MS;
 }
 
 function groupByReason(rows: ReasonRow[]): Record<string, number> {

@@ -218,6 +218,7 @@ describe("runRetention 数据保留", () => {
       events: 1,
       sessions: 1,
       runResults: 0,
+      roomWeekRanks: 0,
     });
 
     const second = runRetention(db, rules, NOW);
@@ -228,6 +229,7 @@ describe("runRetention 数据保留", () => {
       events: 0,
       sessions: 0,
       runResults: 0,
+      roomWeekRanks: 0,
     });
 
     db.close();
@@ -285,6 +287,40 @@ describe("runRetention 数据保留", () => {
 
     const second = runRetention(db, rules, NOW);
     expect(second.runResults).toBe(0);
+
+    db.close();
+  });
+
+  it("room_week_ranks：15 天前那周删除、上周保留；week_results 不删；再执行 roomWeekRanks 为 0", () => {
+    const db = openDb(":memory:");
+    const older = weekKey(NOW - 21 * DAY_MS);
+    const lastWeek = weekKey(NOW - 7 * DAY_MS);
+
+    db.prepare(
+      "INSERT INTO room_week_ranks (room_id, week, seat, player_id, name, is_ai, count, rank) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    ).run(1, older, 0, 1, "老", 0, 3, 1);
+    db.prepare(
+      "INSERT INTO room_week_ranks (room_id, week, seat, player_id, name, is_ai, count, rank) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    ).run(1, lastWeek, 0, 1, "近", 0, 4, 1);
+    db.prepare(
+      "INSERT INTO week_results (player_id, week, count) VALUES (?, ?, ?)",
+    ).run(1, older, 3);
+
+    const first = runRetention(db, rules, NOW);
+    expect(first.roomWeekRanks).toBe(1);
+
+    const ranks = db
+      .prepare("SELECT week FROM room_week_ranks")
+      .all() as Array<{ week: string }>;
+    expect(ranks.map((r) => r.week)).toEqual([lastWeek]);
+
+    const results = db
+      .prepare("SELECT week FROM week_results")
+      .all() as Array<{ week: string }>;
+    expect(results.map((r) => r.week)).toEqual([older]);
+
+    const second = runRetention(db, rules, NOW);
+    expect(second.roomWeekRanks).toBe(0);
 
     db.close();
   });

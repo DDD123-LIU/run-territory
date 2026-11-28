@@ -12,6 +12,8 @@ import { rankEntries } from "../race/rank.js";
 import { weekKey } from "../time.js";
 import { AppError } from "../api/app.js";
 
+const DAY_MS = 86400000;
+
 /** 邀请码字符集：A–Z、a–z、0–9 */
 const INVITE_CHARSET =
   "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
@@ -117,6 +119,52 @@ function readDisplayName(db: DatabaseSync, playerId: number): string {
     .prepare("SELECT name FROM display_names WHERE player_id = ?")
     .get(playerId) as { name: string } | undefined;
   return row?.name ?? "";
+}
+
+/** 上周名次快照；仅当请求者本人在快照里时返回，否则 null */
+function readLastWeek(
+  db: DatabaseSync,
+  roomId: number,
+  viewerId: number,
+  now: number,
+): {
+  week: string;
+  entries: Array<{
+    name: string;
+    isAi: boolean;
+    count: number;
+    rank: number;
+    isMe: boolean;
+  }>;
+} | null {
+  const week = weekKey(now - 7 * DAY_MS);
+  const rows = db
+    .prepare(
+      `SELECT player_id AS playerId, name, is_ai AS isAi, count, rank
+         FROM room_week_ranks WHERE room_id = ? AND week = ? ORDER BY seat ASC`,
+    )
+    .all(roomId, week) as Array<{
+    playerId: number | null;
+    name: string;
+    isAi: number;
+    count: number;
+    rank: number;
+  }>;
+
+  if (!rows.some((row) => row.playerId === viewerId)) {
+    return null;
+  }
+
+  return {
+    week,
+    entries: rows.map((row) => ({
+      name: row.name,
+      isAi: row.isAi === 1,
+      count: row.count,
+      rank: row.rank,
+      isMe: row.playerId === viewerId,
+    })),
+  };
 }
 
 /** 房间内真人 + AI 合计人数 */
@@ -481,7 +529,16 @@ export function roomDetail(
     isMe: boolean;
     isOwner: boolean;
   }>;
-  lastWeek: null;
+  lastWeek: {
+    week: string;
+    entries: Array<{
+      name: string;
+      isAi: boolean;
+      count: number;
+      rank: number;
+      isMe: boolean;
+    }>;
+  } | null;
 } {
   const room = readRoom(db, roomId);
   if (room === undefined) {
@@ -490,6 +547,7 @@ export function roomDetail(
 
   const ownerName = readDisplayName(db, room.ownerId);
   const ordinal = roomOrdinal(db, room);
+  const lastWeek = readLastWeek(db, room.id, viewerId, now);
 
   return {
     id: room.id,
@@ -500,7 +558,7 @@ export function roomDetail(
     maxMembers: rules.maxRoomMembers,
     maxAis: rules.maxAisPerRoom,
     entries: buildRoomEntries(db, rules, room, viewerId, now),
-    lastWeek: null,
+    lastWeek,
   };
 }
 
